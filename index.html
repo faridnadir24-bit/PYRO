@@ -2,8 +2,18 @@
 <html lang="id" data-theme="dark">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>PYRO-SECURE Monitoring Dashboard</title>
+<meta name="description" content="Dashboard pemantauan reaktor pirolisis & biosekuriti peternakan berbasis AI/IoT">
+<meta name="theme-color" content="#0A0F1C">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PYRO-SECURE">
+<meta name="format-detection" content="telephone=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -59,14 +69,25 @@
   --info:#186ED1;
   --shadow:0 10px 24px -14px rgba(20,30,60,.18);
 }
-*{box-sizing:border-box;}
-html,body{margin:0;padding:0;}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{margin:0;padding:0;overscroll-behavior-y:none;}
 body{
   background:var(--bg);
   color:var(--text);
   font-family:var(--sans);
   -webkit-font-smoothing:antialiased;
   transition:background .25s ease,color .25s ease;
+  touch-action:manipulation;
+  padding-top:env(safe-area-inset-top);
+  padding-bottom:env(safe-area-inset-bottom);
+}
+button,.nav-item,.icon-btn,.pill,.lang-toggle button{min-height:36px;}
+@media(max-width:960px){
+  .nav-item{min-height:46px;font-size:14px;}
+  .icon-btn{width:40px;height:40px;}
+  .switch{width:46px;height:26px;}
+  .switch .slider::before{width:20px;height:20px;}
+  input:checked + .slider::before{transform:translateX(20px);}
 }
 ::selection{background:var(--safe-dim);color:var(--safe);}
 button{font-family:inherit;cursor:pointer;}
@@ -480,6 +501,10 @@ footer.appfoot{text-align:center;padding:26px;font-size:11.5px;color:var(--text-
         </div>
       </div>
       <div class="topbar-right">
+        <button class="pill" id="installBtn" style="display:none;border-color:var(--safe-line);color:var(--safe);background:var(--safe-dim);">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span data-i18n="install_app">Pasang Aplikasi</span>
+        </button>
         <div class="pill live"><span data-i18n="live">LIVE · Data Simulasi</span></div>
         <div class="lang-toggle">
           <button id="langID" class="active">ID</button>
@@ -965,7 +990,7 @@ id: {
   nav_group_monitor:"Pemantauan", nav_dashboard:"Dashboard Utama", nav_bio:"Biosekuriti & Pangan", nav_bio_badge:"UTAMA",
   nav_output:"Output & Dampak Pangan", nav_prediction:"Prediksi AI", nav_history:"Riwayat Produksi",
   nav_group_system:"Sistem", nav_sensors:"Status Sensor IoT", nav_settings:"Pengaturan Threshold",
-  live:"LIVE · Data Simulasi",
+  live:"LIVE · Data Simulasi", install_app:"Pasang Aplikasi",
   title_dashboard:"Dashboard Utama", sub_dashboard:"Pemantauan reaktor pirolisis real-time & status biosekuriti peternakan",
   title_biosecurity:"Biosekuriti & Keamanan Pangan", sub_biosecurity:"Jalur pemusnahan patogen & degradasi ARGs",
   title_output:"Output & Dampak Pangan", sub_output:"Biochar, syngas, bio-oil & dampaknya pada keamanan pangan",
@@ -1050,7 +1075,7 @@ en:{
   nav_group_monitor:"Monitoring", nav_dashboard:"Main Dashboard", nav_bio:"Biosecurity & Food Safety", nav_bio_badge:"PRIMARY",
   nav_output:"Output & Food Impact", nav_prediction:"AI Prediction", nav_history:"Production History",
   nav_group_system:"System", nav_sensors:"IoT Sensor Status", nav_settings:"Threshold Settings",
-  live:"LIVE · Simulated Data",
+  live:"LIVE · Simulated Data", install_app:"Install App",
   title_dashboard:"Main Dashboard", sub_dashboard:"Real-time pyrolysis reactor monitoring & farm biosecurity status",
   title_biosecurity:"Biosecurity & Food Safety", sub_biosecurity:"Pathogen elimination pathway & ARG degradation",
   title_output:"Output & Food Impact", sub_output:"Biochar, syngas, bio-oil & their impact on food safety",
@@ -1666,6 +1691,30 @@ window.addEventListener('resize', ()=>{ drawTempChart(); drawYieldChart(); drawG
 renderTables();
 tick();
 setInterval(tick, 2000);
+
+/* ============================================================
+   PWA: SERVICE WORKER + ANDROID INSTALL PROMPT
+============================================================ */
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  });
+}
+let deferredInstallPrompt = null;
+const installBtn = document.getElementById('installBtn');
+window.addEventListener('beforeinstallprompt', (e)=>{
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installBtn.style.display = 'flex';
+});
+installBtn.addEventListener('click', async ()=>{
+  if(!deferredInstallPrompt) return;
+  installBtn.style.display = 'none';
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+});
+window.addEventListener('appinstalled', ()=>{ installBtn.style.display = 'none'; });
 </script>
 </body>
 </html>
