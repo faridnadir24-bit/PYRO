@@ -263,7 +263,12 @@ button{font-family:inherit;cursor:pointer;}
 
 /* gauges */
 .gauge-wrap{display:flex;flex-direction:column;align-items:center;padding:6px 0 0;}
-.gauge-value{font-family:var(--mono);font-size:24px;font-weight:700;margin-top:-46px;}
+.gauge-svg-box{position:relative;width:100%;}
+.gauge-svg-box svg{display:block;width:100%;height:auto;}
+.gauge-value{
+  font-family:var(--mono);font-size:24px;font-weight:700;
+  position:absolute;left:0;right:0;bottom:6%;text-align:center;line-height:1;
+}
 .gauge-value small{font-size:12px;color:var(--text-faint);font-weight:500;}
 .gauge-caption{font-size:11.5px;color:var(--text-dim);margin-top:6px;text-align:center;}
 
@@ -432,6 +437,33 @@ footer.appfoot{text-align:center;padding:26px;font-size:11.5px;color:var(--text-
   .overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:35;}
   .overlay.open{display:block;}
 }
+@media(max-width:720px){
+  .topbar{flex-wrap:wrap;row-gap:10px;}
+  .topbar-title{min-width:100%;order:1;}
+  .topbar-right{order:2;width:100%;justify-content:flex-start;flex-wrap:wrap;row-gap:8px;}
+  .pill.live span{display:none;}
+  .pill.live{padding:9px;width:36px;height:36px;justify-content:center;}
+  .pill.live::before{margin:0;}
+}
+@media(max-width:520px){
+  .grid-4{grid-template-columns:1fr;}
+  .grid-3{grid-template-columns:1fr;}
+  .status-hero{padding:16px 16px;flex-direction:column;align-items:flex-start;gap:16px;}
+  .status-hero-stats{width:100%;justify-content:space-between;gap:10px;}
+  .hstat{text-align:left;}
+  .hstat b{font-size:17px;}
+  .metric-value{font-size:22px;}
+  .status-hero-title{font-size:16.5px;}
+  .card{padding:15px;}
+  .gate-wrap{flex-direction:column;gap:14px;padding:18px 14px;}
+  .gate-side{width:100%;}
+  .gate-mid{flex:0 0 auto;padding:6px 0;}
+  .output-rank{flex-wrap:wrap;}
+  .output-rank-val{margin-left:44px;text-align:left;}
+  .ai-model-box{flex-direction:column;align-items:flex-start;gap:8px;}
+  table{font-size:11.5px;}
+  thead th,tbody td{padding:9px 8px;}
+}
 .scrollbar-hide::-webkit-scrollbar{width:6px;}
 .scrollbar-hide::-webkit-scrollbar-thumb{background:var(--border);border-radius:6px;}
 </style>
@@ -593,22 +625,22 @@ footer.appfoot{text-align:center;padding:26px;font-size:11.5px;color:var(--text-
         <div class="grid grid-3" style="margin-bottom:16px;">
           <div class="card">
             <div class="card-head"><h3 data-i18n="gauge_temp">Suhu</h3></div>
-            <div class="gauge-wrap"><svg id="gaugeTemp" viewBox="0 0 200 120" width="100%"></svg>
-              <div class="gauge-value"><span id="gaugeTempVal">452</span><small>°C</small></div>
+            <div class="gauge-wrap"><div class="gauge-svg-box"><svg id="gaugeTemp" viewBox="0 0 200 120"></svg>
+              <div class="gauge-value"><span id="gaugeTempVal">452</span><small>°C</small></div></div>
               <p class="gauge-caption" data-i18n="gauge_temp_cap">Ambang minimum: 300°C</p>
             </div>
           </div>
           <div class="card">
             <div class="card-head"><h3 data-i18n="gauge_pres">Tekanan</h3></div>
-            <div class="gauge-wrap"><svg id="gaugePres" viewBox="0 0 200 120" width="100%"></svg>
-              <div class="gauge-value"><span id="gaugePresVal">1.8</span><small>atm</small></div>
+            <div class="gauge-wrap"><div class="gauge-svg-box"><svg id="gaugePres" viewBox="0 0 200 120"></svg>
+              <div class="gauge-value"><span id="gaugePresVal">1.8</span><small>atm</small></div></div>
               <p class="gauge-caption" data-i18n="gauge_pres_cap">Batas aman: 4.0 atm</p>
             </div>
           </div>
           <div class="card">
             <div class="card-head"><h3 data-i18n="gauge_flow">Aliran Gas</h3></div>
-            <div class="gauge-wrap"><svg id="gaugeFlow" viewBox="0 0 200 120" width="100%"></svg>
-              <div class="gauge-value"><span id="gaugeFlowVal">14.2</span><small>L/min</small></div>
+            <div class="gauge-wrap"><div class="gauge-svg-box"><svg id="gaugeFlow" viewBox="0 0 200 120"></svg>
+              <div class="gauge-value"><span id="gaugeFlowVal">14.2</span><small>L/min</small></div></div>
               <p class="gauge-caption" data-i18n="gauge_flow_cap">Syngas menuju self-power</p>
             </div>
           </div>
