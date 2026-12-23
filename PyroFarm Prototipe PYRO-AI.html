@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Prototipe PYRO-AI</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Prototipe simulasi untuk reaktor pirolisis kotoran ayam dengan agen AI. Tiga layar: pemantauan operasi dengan persetujuan manusia, neraca massa per batch, dan kalkulator nilai yang menghitung harga impas kotoran dan biochar. Tampilan dashboard instrumen, semua angka adalah simulasi atau asumsi yang bisa diubah.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: tiga layar (operasi, neraca, nilai) di bawah satu bilah tab; konten lebar maks 1080px, kartu menyusun ulang jadi satu kolom di ponsel.
+   Warna: kertas dingin kehijauan, tinta hijau tua, aksen hijau tosca, bara oranye hanya untuk panas. */
+:root{
+  --bg:#EDEFEC; --surface:#F9FAF8; --ink:#1A2320; --muted:#5A6862; --line:#D2D8D3;
+  --accent:#1F6F5B; --accent-ink:#FFFFFF; --ember:#B8501A;
+  --good:#2E7D4F; --warn:#9A6508; --crit:#B3261E;
+  --good-bg:#E1F0E7; --warn-bg:#F7ECCF; --crit-bg:#F8DEDB; --band:#DCEBE4;
+  --f-head:'Space Grotesk','IBM Plex Sans',system-ui,sans-serif;
+  --f-body:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#111716; --surface:#192220; --ink:#E5ECE8; --muted:#94A39C; --line:#2B3834;
+    --accent:#4DB596; --accent-ink:#0B1512; --ember:#E48C55;
+    --good:#5CC48E; --warn:#E3AE40; --crit:#F27C74;
+    --good-bg:#17301F; --warn-bg:#352A10; --crit-bg:#3A1A18; --band:#1B3029;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#111716; --surface:#192220; --ink:#E5ECE8; --muted:#94A39C; --line:#2B3834;
+  --accent:#4DB596; --accent-ink:#0B1512; --ember:#E48C55;
+  --good:#5CC48E; --warn:#E3AE40; --crit:#F27C74;
+  --good-bg:#17301F; --warn-bg:#352A10; --crit-bg:#3A1A18; --band:#1B3029;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5;margin:0}
+h1,h2,h3{font-family:var(--f-head);font-weight:600;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:1.25rem} h3{font-size:1rem}
+p{margin:0}
+.wrap{max-width:1080px;margin:0 auto;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px));}
+.mono,.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+header.top{background:var(--surface);border-bottom:1px solid var(--line);}
+.top .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding-block:14px}
+.brand{font-family:var(--f-head);font-weight:600;font-size:1.15rem}
+.brand small{display:block;font-family:var(--f-body);font-weight:400;font-size:.78rem;color:var(--muted)}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-left:auto}
+nav a{padding:8px 14px;border:1px solid var(--line);border-radius:6px;color:var(--ink);text-decoration:none;font-weight:500;font-size:.9rem;background:var(--bg)}
+nav a[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+nav a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sim{background:var(--warn-bg);color:var(--ink);border-bottom:1px solid var(--line);font-size:.85rem}
+.sim .wrap{padding-block:8px}
+.sim b{color:var(--warn)}
+main{padding-block:20px 40px}
+section.screen{display:none;gap:16px}
+section.screen.on{display:grid}
+.grid2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+@media (max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+.card>h3+*{margin-top:10px}
+.lead{color:var(--muted);max-width:68ch}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:inherit;font-weight:500;font-size:.88rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 12px;border-radius:6px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.stop{background:var(--crit);border-color:var(--crit);color:#fff;font-weight:600}
+.btn.sm{padding:5px 9px;font-size:.8rem}
+.pill{display:inline-block;font-family:var(--f-mono);font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.pill.good{background:var(--good-bg);color:var(--good);border-color:transparent}
+.pill.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.pill.crit{background:var(--crit-bg);color:var(--crit);border-color:transparent}
+.pill.mute{color:var(--muted)}
+.status{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.status .big{font-family:var(--f-head);font-size:1.4rem;font-weight:600}
+.sensors{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.sensor{border:1px solid var(--line);border-radius:6px;padding:10px;background:var(--bg)}
+.sensor .l{font-size:.78rem;color:var(--muted)}
+.sensor .v{font-family:var(--f-mono);font-size:1.5rem;font-weight:500;font-variant-numeric:tabular-nums}
+.sensor .u{font-size:.8rem;color:var(--muted);margin-left:2px}
+.sensor .b{font-size:.74rem;color:var(--muted);display:flex;justify-content:space-between;gap:6px;align-items:center;margin-top:4px}
+.sensor.warn{border-color:var(--warn)} .sensor.crit{border-color:var(--crit);background:var(--crit-bg)}
+svg text{font-family:var(--f-mono);font-size:10px;fill:var(--muted)}
+.chart{width:100%;height:auto;display:block}
+.prop{border:1px solid var(--warn);background:var(--warn-bg);border-radius:6px;padding:12px}
+.prop p{margin-bottom:10px}
+.tier{display:grid;gap:8px;margin:0;padding:0;list-style:none;font-size:.88rem}
+.tier li{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start}
+.log{list-style:none;margin:0;padding:0;max-height:280px;overflow:auto;font-size:.84rem;display:grid;gap:0}
+.log li{display:grid;grid-template-columns:62px 92px minmax(0,1fr);gap:8px;padding:6px 0;border-bottom:1px solid var(--line);align-items:start}
+.log time{font-family:var(--f-mono);color:var(--muted);font-size:.76rem}
+.field{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.field:last-child{border-bottom:0}
+.field label{font-size:.88rem}
+.field .n{grid-column:1 / -1;font-size:.76rem;color:var(--muted)}
+.field input[type=number]{width:100%;font:inherit;font-family:var(--f-mono);font-size:.9rem;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);text-align:right}
+.tag{font-family:var(--f-mono);font-size:.66rem;text-transform:uppercase;letter-spacing:.05em;padding:1px 6px;border-radius:3px;margin-left:6px;vertical-align:1px}
+.tag.data{background:var(--good-bg);color:var(--good)}
+.tag.asumsi{background:var(--warn-bg);color:var(--warn)}
+.tag.lit{background:var(--band);color:var(--accent)}
+.tag.model{background:var(--band);color:var(--accent)}
+.slider{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:10px;align-items:center}
+.slider input[type=range]{width:100%;accent-color:var(--accent)}
+.metric{border:1px solid var(--line);border-radius:6px;padding:12px;background:var(--surface);min-width:0}
+.metric .l{font-size:.78rem;color:var(--muted)}
+.metric .v{font-family:var(--f-mono);font-size:1.3rem;font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.metric .s{font-size:.76rem;color:var(--muted)}
+.verdict{border-radius:8px;padding:16px;border:1px solid var(--line)}
+.verdict.good{background:var(--good-bg);border-color:var(--good)} .verdict.crit{background:var(--crit-bg);border-color:var(--crit)}
+.verdict h2{margin-bottom:4px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+td.r,th.r{text-align:right;font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+tr.sum td{font-weight:600;border-top:2px solid var(--ink)}
+.massbar{display:flex;height:34px;border-radius:5px;overflow:hidden;border:1px solid var(--line)}
+.massbar div{display:flex;align-items:center;justify-content:center;font-family:var(--f-mono);font-size:.76rem;color:#fff;min-width:0;overflow:hidden;white-space:nowrap}
+.c-char{background:#3B4A45}.c-oil{background:var(--ember)}.c-gas{background:#5B7F9A}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;margin-top:8px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.scen{display:grid;gap:10px}
+.scen .it{display:grid;grid-template-columns:120px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:.84rem}
+.scen .track{position:relative;height:20px;background:var(--bg);border:1px solid var(--line);border-radius:3px}
+.scen .bar{position:absolute;top:0;bottom:0}
+.scen .bar.pos{background:var(--accent)} .scen .bar.neg{background:var(--crit)}
+.scen .zero{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--ink)}
+@media (max-width:520px){.scen .it{grid-template-columns:1fr 84px}.scen .it .track{grid-column:1 / -1;order:3}.log li{grid-template-columns:58px minmax(0,1fr)}.log li .pill{grid-column:2}}
+footer{color:var(--muted);font-size:.8rem;display:grid;gap:4px;margin-top:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+</head><body>
+<header class="top"><div class="wrap">
+  <div class="brand">PYRO-AI<small>PT. PyroFarm Indonesia · prototipe untuk Tech League 2026</small></div>
+  <nav aria-label="Layar">
+    <a href="#operasi" data-s="operasi">Operasi &amp; keselamatan</a>
+    <a href="#neraca" data-s="neraca">Neraca batch</a>
+    <a href="#nilai" data-s="nilai">Kalkulator nilai</a>
+  </nav>
+</div></header>
+<div class="sim"><div class="wrap"><b>Simulasi.</b> Sensor, hasil produk, dan harga di halaman ini berasal dari simulasi dan asumsi. Belum ada data dari reaktor yang diuji. Angka akurasi model tidak ditampilkan karena belum ada datanya.</div></div>
+
+<main class="wrap">
+
+<!-- ============ LAYAR 1 ============ -->
+<section class="screen" id="s-operasi">
+  <div class="card status">
+    <div><div class="mono" style="font-size:.76rem;color:var(--muted)">Batch simulasi · <span id="clock">T+00:00</span></div><div class="big" id="stText">Normal</div></div>
+    <div class="row">
+      <button class="btn" id="bRun">Jeda simulasi</button>
+      <button class="btn" id="bCloud">Putus koneksi cloud</button>
+      <button class="btn stop" id="bStop">BERHENTI DARURAT</button>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="grid" style="display:grid;gap:16px;min-width:0">
+      <div class="card">
+        <h3>Suhu reaktor</h3>
+        <svg class="chart" id="tChart" viewBox="0 0 600 210" role="img" aria-label="Grafik suhu reaktor 60 detik terakhir"></svg>
+        <div class="row" style="margin-top:8px">
+          <button class="btn sm" id="bHeat">Simulasikan gangguan pemanas</button>
+          <button class="btn sm" id="bLeak">Simulasikan kebocoran udara</button>
+          <button class="btn sm" id="bReset" hidden>Reset proteksi / berhenti darurat</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Sensor</h3>
+        <div class="sensors" id="sensors"></div>
+      </div>
+    </div>
+    <div style="display:grid;gap:16px;align-content:start;min-width:0">
+      <div class="card">
+        <h3>Agen AI</h3>
+        <div id="agentState" class="lead" style="margin-bottom:10px"></div>
+        <div id="pending"></div>
+      </div>
+      <div class="card">
+        <h3>Batas wewenang agen</h3>
+        <ul class="tier">
+          <li><span class="pill good">Otonom</span><span>Blower dan umpan, hanya dalam ±10 poin dari nilai yang diatur operator.</span></li>
+          <li><span class="pill warn">Usul</span><span>Pemanas, jadwal batch, atau blower di luar rentang itu. Agen mengusulkan, manusia menyetujui.</span></li>
+          <li><span class="pill crit">Terlarang</span><span>Mematikan alarm atau proteksi, membuka katup pengaman, menyalakan api.</span></li>
+        </ul>
+        <p class="lead" style="margin-top:10px;font-size:.84rem">Proteksi suhu dan tombol berhenti darurat bekerja tanpa melewati agen. Saat cloud putus, PLC lokal menahan nilai terakhir dan proteksi tetap aktif.</p>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>Catatan keputusan</h3>
+    <ul class="log" id="log"></ul>
+  </div>
+</section>
+
+<!-- ============ LAYAR 2 ============ -->
+<section class="screen" id="s-neraca">
+  <div>
+    <h2>Neraca batch</h2>
+    <p class="lead">Dari massa kotoran kering yang dimasukkan, berapa kira-kira biochar, bio-oil, dan syngas yang keluar. Persentase bawaan dipilih dalam kisaran literatur untuk suhu 350–450 °C dan harus diganti dengan hasil timbangan batch pilot.</p>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>Input batch</h3>
+      <div class="field" style="grid-template-columns:minmax(0,1fr) 120px"><label for="batch">Massa kotoran kering per batch <span class="tag asumsi">asumsi</span></label><input type="number" id="batch" min="1" step="10"><div class="n">Kapasitas reaktor belum ditetapkan. Isi sesuai desain.</div></div>
+      <div class="field" style="display:block">
+        <label for="yc">Biochar (% massa) <span class="tag lit">literatur</span></label>
+        <div class="slider"><input type="range" id="yc" min="30" max="70" step="1"><span class="num" id="ycV"></span></div>
+        <div class="n" style="margin-top:2px">Simbolon dkk. (2019): 58–67% pada 350 °C, turun saat suhu naik.</div>
+      </div>
+      <div class="field" style="display:block">
+        <label for="yo">Bio-oil (% massa) <span class="tag lit">literatur</span></label>
+        <div class="slider"><input type="range" id="yo" min="5" max="45" step="1"><span class="num" id="yoV"></span></div>
+        <div class="n" style="margin-top:2px">Cairan hingga 44,4% pada 400 °C (Simbolon dkk., 2019).</div>
+      </div>
+      <div class="field" style="display:block"><div class="row" style="justify-content:space-between"><span>Syngas (sisa) <span class="tag model">dihitung</span></span><span class="num" id="ygV"></span></div></div>
+    </div>
+    <div class="card">
+      <h3>Aliran massa per batch</h3>
+      <div class="massbar" id="massbar" role="img" aria-label="Pembagian massa produk"></div>
+      <div class="legend"><span><i class="c-char"></i>Biochar</span><span><i class="c-oil"></i>Bio-oil</span><span><i class="c-gas"></i>Syngas</span></div>
+      <div class="scroll" style="margin-top:12px"><table id="nTable"></table></div>
+    </div>
+  </div>
+  <div class="grid3" id="nMetrics"></div>
+  <div class="card">
+    <h3>Yang belum terbukti</h3>
+    <ul style="margin:0;padding-left:18px;display:grid;gap:4px;font-size:.88rem">
+      <li>Bio-oil dari kotoran ayam banyak mengandung air dan nitrogen. Kecocokannya sebagai bahan bakar genset belum teruji, jadi angka setara solar adalah hipotesis.</li>
+      <li>Nilai kalor syngas sekitar 4,9–7,2 MJ/kg, jauh di bawah LPG (±46 MJ/kg), dan sebagian dipakai untuk memanaskan reaktor sendiri.</li>
+      <li>Semua perhitungan memakai basis kering. Kadar air kotoran akan mengubah hasil.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ LAYAR 3 ============ -->
+<section class="screen" id="s-nilai">
+  <div>
+    <h2>Kalkulator nilai</h2>
+    <p class="lead">Peternak mengisi harganya sendiri. Kalkulator menghitung apakah mengolah kotoran jadi biochar, bio-oil, dan gas lebih menguntungkan daripada menjual kotoran mentah, dan berapa harga impasnya.</p>
+  </div>
+  <div id="verdict"></div>
+  <div class="grid3" id="metrics"></div>
+  <div class="grid2">
+    <div style="display:grid;gap:16px;align-content:start;min-width:0">
+      <div class="card"><h3>Rincian per periode panen</h3><div class="scroll"><table id="breakdown"></table></div></div>
+      <div class="card"><h3>Bertahap: apa yang menutup biaya peluang kotoran?</h3><div class="scen" id="scen"></div><p class="lead" style="font-size:.82rem;margin-top:10px">Setiap baris sudah mengurangi nilai kotoran yang tidak jadi dijual dan biaya operasional.</p></div>
+      <div class="card"><h3>Peka terhadap harga biochar</h3><div class="scroll"><table id="sens"></table></div></div>
+    </div>
+    <div class="card" id="inputs" style="align-self:start">
+      <div class="row" style="justify-content:space-between"><h3>Masukan</h3><button class="btn sm" id="bDefault">Kembalikan bawaan</button></div>
+    </div>
+  </div>
+  <footer>
+    <span>Sumber: harga LPG 12 kg Jawa Barat Rp230.000 per 1 Des 2026 (Pertamina, via Metro TV, 8 Des 2026). Hasil pirolisis dan nilai kalor syngas: Simbolon dkk. (2019). Data kotoran dan gas: pertanyaan langsung ke grup peternak (n kecil, tidak resmi). Harga reaktor dan langganan: Model Keuangan PyroFarm.</span>
+    <span>Label: <span class="tag data">data</span> dari lapangan atau sumber, <span class="tag lit">literatur</span>, <span class="tag asumsi">asumsi</span> yang perlu dibuktikan, <span class="tag model">model</span> dari model keuangan.</span>
+  </footer>
+</section>
+</main>
+
+<script>
+(function(){
+const $=(s,r=document)=>r.querySelector(s);
+const fmt=(n,d=0)=>Number.isFinite(n)?n.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const rp=n=>(n<0?'−':'')+'Rp'+fmt(Math.abs(Math.round(n)));
+const jt=n=>(n<0?'−':'')+'Rp'+fmt(Math.abs(n)/1e6,1)+' jt';
+
+//CALC-START
+const P0={pop:20000,krgEkor:0.05,kgKrg:25,hKrg:8000,fraksi:100,batch:500,ops:100,yc:55,yo:30,hChar:800,lPerKg:0.4,hSolar:13000,needSolar:100,hTabung:230000,needTabung:65,hhv:6,self:60,periode:8,reaktor:100000000,langganan:6000000};
+function calc(p){
+  const total=p.pop*p.krgEkor*p.kgKrg;
+  const M=total*p.fraksi/100;
+  const yc=p.yc/100,yo=p.yo/100,yg=Math.max(0,1-yc-yo);
+  const char=M*yc,oil=M*yo,gas=M*yg;
+  const batches=p.batch>0?Math.ceil(M/p.batch):0;
+  const dieselL=oil*p.lPerKg,dieselUsed=Math.min(dieselL,p.needSolar);
+  const lpgKg=gas*p.hhv*(1-p.self/100)/46,lpgNeed=p.needTabung*12,lpgUsed=Math.min(lpgKg,lpgNeed);
+  const vChar=char*p.hChar,vOil=dieselUsed*p.hSolar,vGas=lpgUsed*p.hTabung/12;
+  const pKg=p.hKrg/p.kgKrg;
+  const opp=M*pKg,ops=M*p.ops;
+  const gross=vChar+vOil+vGas,net=gross-opp-ops;
+  const beManure=M>0?(gross-ops)/M:0;
+  const beChar=char>0?Math.max(0,(opp+ops-vOil-vGas)/char):0;
+  const annual=net*p.periode,annualNet=annual-p.langganan;
+  const payback=annualNet>0?p.reaktor/annualNet:Infinity;
+  const A=vGas-opp-ops,B=A+vChar,C=B+vOil;
+  return {total,M,yc,yo,yg,char,oil,gas,batches,dieselL,dieselUsed,lpgKg,lpgNeed,lpgUsed,vChar,vOil,vGas,pKg,opp,ops,gross,net,beManure,beChar,annual,annualNet,payback,A,B,C};
+}
+//CALC-END
+
+let P=Object.assign({},P0);
+
+/* ---------- tab routing ---------- */
+const screens=['operasi','neraca','nilai'];
+function route(){
+  let h=(location.hash||'').replace('#','');
+  if(screens.indexOf(h)<0)h='operasi';
+  screens.forEach(s=>{$('#s-'+s).classList.toggle('on',s===h);});
+  document.querySelectorAll('nav a').forEach(a=>{if(a.dataset.s===h)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+}
+window.addEventListener('hashchange',route);
+
+/* ---------- Layar 3: input ---------- */
+const CFG=[
+ {g:'Kotoran ayam',f:[
+  {k:'pop',l:'Populasi kandang',u:'ekor',t:'data',n:'Grup peternak: 17.000–45.000 ekor untuk 1.000–2.000 karung.',step:1000},
+  {k:'krgEkor',l:'Karung per ekor per panen',u:'karung',t:'data',n:'1.000–2.000 karung untuk 17.000–45.000 ekor, sekitar 0,05.',step:0.005},
+  {k:'kgKrg',l:'Isi efektif per karung',u:'kg',t:'asumsi',n:'Karung pakan 50 kg, tidak selalu penuh. Belum ditimbang.',step:1},
+  {k:'hKrg',l:'Harga jual kotoran kering per karung',u:'Rp',t:'data',n:'Informasi grup diskusi, sudah lama. Pembeli menanggung ongkos angkut.',step:500},
+  {k:'fraksi',l:'Bagian kotoran yang dipirolisis',u:'%',t:'asumsi',n:'Sisanya tetap dijual atau dipakai.',step:5}]},
+ {g:'Harga dan kebutuhan energi',f:[
+  {k:'hChar',l:'Harga jual biochar',u:'Rp/kg',t:'asumsi',n:'Belum ada data pasar. Lihat kolom harga impas.',step:100},
+  {k:'hSolar',l:'Harga solar untuk genset',u:'Rp/L',t:'asumsi',n:'Cek harga di SPBU terdekat.',step:500},
+  {k:'needSolar',l:'Solar genset yang dipakai per periode',u:'L',t:'asumsi',n:'Bio-oil hanya bernilai sebesar solar yang memang akan dibeli.',step:10},
+  {k:'hTabung',l:'Harga LPG 12 kg',u:'Rp/tabung',t:'data',n:'Jawa Barat, 1 Des 2026.',step:5000},
+  {k:'needTabung',l:'Pemakaian LPG per periode',u:'tabung',t:'data',n:'Tiga peternak menyebut 30–100 tabung 12 kg per periode (n=3).',step:5}]},
+ {g:'Teknis',f:[
+  {k:'lPerKg',l:'Setara solar per kg bio-oil',u:'L/kg',t:'asumsi',n:'Hipotesis, perlu uji bakar.',step:0.05},
+  {k:'hhv',l:'Nilai kalor syngas',u:'MJ/kg',t:'lit',n:'4,9–7,2 MJ/kg (Simbolon dkk., 2019). LPG ±46 MJ/kg.',step:0.1},
+  {k:'self',l:'Syngas untuk memanaskan reaktor',u:'%',t:'asumsi',n:'Sisanya menggantikan LPG di brooding.',step:5},
+  {k:'ops',l:'Biaya operasional olah kotoran',u:'Rp/kg',t:'asumsi',n:'Tenaga dan listrik. Ganti setelah pilot.',step:10}]},
+ {g:'Bisnis',f:[
+  {k:'periode',l:'Periode panen per tahun',u:'kali',t:'asumsi',n:'Asumsi tim.',step:1},
+  {k:'reaktor',l:'Harga reaktor',u:'Rp',t:'model',n:'Model Keuangan: Rp100 juta per unit.',step:5000000},
+  {k:'langganan',l:'Langganan AI per tahun',u:'Rp',t:'model',n:'Model Keuangan: Rp6 juta per tahun.',step:500000}]}
+];
+const TAGN={data:'data',asumsi:'asumsi',lit:'literatur',model:'model'};
+(function buildInputs(){
+  const box=$('#inputs');
+  CFG.forEach(g=>{
+    const h=document.createElement('div');
+    h.style.cssText='margin-top:14px;font-family:var(--f-head);font-weight:600;font-size:.9rem';
+    h.textContent=g.g;box.appendChild(h);
+    g.f.forEach(f=>{
+      const d=document.createElement('div');d.className='field';
+      d.innerHTML='<label for="i_'+f.k+'">'+f.l+' <span class="num" style="color:var(--muted)">('+f.u+')</span><span class="tag '+f.t+'">'+TAGN[f.t]+'</span></label><input type="number" id="i_'+f.k+'" step="'+f.step+'" min="0"><div class="n">'+f.n+'</div>';
+      box.appendChild(d);
+    });
+  });
+})();
+function syncInputs(){
+  CFG.forEach(g=>g.f.forEach(f=>{const el=$('#i_'+f.k);if(document.activeElement!==el)el.value=P[f.k];}));
+  $('#batch').value=P.batch;
+  $('#yc').value=P.yc;$('#yo').value=P.yo;
+}
+document.addEventListener('input',e=>{
+  const id=e.target.id||'';
+  if(id.indexOf('i_')===0){const k=id.slice(2);const v=parseFloat(e.target.value);P[k]=isNaN(v)?0:v;update();}
+  else if(id==='batch'){const v=parseFloat(e.target.value);P.batch=isNaN(v)?0:v;update();}
+  else if(id==='yc'){P.yc=+e.target.value;if(P.yc+P.yo>95)P.yo=95-P.yc;$('#yo').value=P.yo;update();}
+  else if(id==='yo'){P.yo=+e.target.value;if(P.yc+P.yo>95)P.yc=95-P.yo;$('#yc').value=P.yc;update();}
+});
+$('#bDefault').onclick=()=>{P=Object.assign({},P0);syncInputs();update();};
+
+function metric(l,v,s){return '<div class="metric"><div class="l">'+l+'</div><div class="v">'+v+'</div>'+(s?'<div class="s">'+s+'</div>':'')+'</div>';}
+
+function update(){
+  const c=calc(P);
+  /* Layar 2 */
+  $('#ycV').textContent=fmt(P.yc)+'%';$('#yoV').textContent=fmt(P.yo)+'%';$('#ygV').textContent=fmt(c.yg*100)+'%';
+  const B=P.batch;
+  $('#massbar').innerHTML=
+   '<div class="c-char" style="width:'+c.yc*100+'%">'+fmt(c.yc*100)+'%</div><div class="c-oil" style="width:'+c.yo*100+'%">'+fmt(c.yo*100)+'%</div><div class="c-gas" style="width:'+c.yg*100+'%">'+(c.yg>0.07?fmt(c.yg*100)+'%':'')+'</div>';
+  const bChar=B*c.yc,bOil=B*c.yo,bGas=B*c.yg;
+  const gasMJ=bGas*P.hhv,gasLPG=gasMJ/46,usable=gasLPG*(1-P.self/100);
+  $('#nTable').innerHTML='<tr><th>Aliran</th><th class="r">kg per batch</th><th class="r">Catatan</th></tr>'+
+   '<tr><td>Kotoran kering masuk</td><td class="r">'+fmt(B)+'</td><td class="r">100%</td></tr>'+
+   '<tr><td>Biochar</td><td class="r">'+fmt(bChar,1)+'</td><td class="r">dijual ke petani</td></tr>'+
+   '<tr><td>Bio-oil</td><td class="r">'+fmt(bOil,1)+'</td><td class="r">≈ '+fmt(bOil*P.lPerKg,1)+' L solar (hipotesis)</td></tr>'+
+   '<tr><td>Syngas</td><td class="r">'+fmt(bGas,1)+'</td><td class="r">'+fmt(gasMJ)+' MJ</td></tr>';
+  $('#nMetrics').innerHTML=
+   metric('Syngas setara LPG per batch','<span>'+fmt(gasLPG,1)+' kg</span>','Sebelum dipakai memanaskan reaktor')+
+   metric('Tersisa untuk brooding','<span>'+fmt(usable,1)+' kg</span>','Setelah '+fmt(P.self)+'% untuk pemanas ('+fmt(usable/12,2)+' tabung)')+
+   metric('Batch per periode panen','<span>'+fmt(c.batches)+'</span>','Untuk '+fmt(c.M/1000,1)+' ton kotoran yang diolah');
+  /* Layar 3 */
+  const good=c.net>0;
+  $('#verdict').innerHTML='<div class="verdict '+(good?'good':'crit')+'"><h2>'+(good?'Pirolisis menang dari menjual kotoran mentah':'Pirolisis belum menang dari menjual kotoran mentah')+'</h2><p>Dengan masukan sekarang selisihnya <b class="num">'+jt(c.net)+'</b> per periode panen. '+(good?'Hasilnya sangat bergantung pada harga biochar yang masih asumsi.':'Naikkan nilai biochar atau kurangi bagian kotoran yang diolah.')+'</p></div>';
+  const pb=Number.isFinite(c.payback)?fmt(c.payback,1)+' tahun':'Tidak balik modal';
+  $('#metrics').innerHTML=
+   metric('Harga impas kotoran',rp(c.beManure)+'/kg','Harga kotoran sekarang '+rp(c.pKg)+'/kg ('+rp(P.hKrg)+' per karung '+fmt(P.kgKrg)+' kg)')+
+   metric('Harga impas biochar',rp(c.beChar)+'/kg','Di bawah ini pirolisis rugi. Asumsi harga: '+rp(P.hChar)+'/kg')+
+   metric('Selisih per tahun',jt(c.annual),fmt(P.periode)+' periode, sebelum langganan AI')+
+   metric('Balik modal reaktor',pb,'Setelah langganan '+jt(P.langganan)+'/tahun, reaktor '+jt(P.reaktor));
+  const rows=[['Biochar terjual ('+fmt(c.char)+' kg)',c.vChar],['Bio-oil jadi pengganti solar ('+fmt(c.dieselUsed,0)+' L dari '+fmt(c.dieselL,0)+' L)',c.vOil],['Syngas jadi pengganti LPG ('+fmt(c.lpgUsed,0)+' kg)',c.vGas],['Kotoran yang tidak jadi dijual',-c.opp],['Biaya operasional',-c.ops]];
+  $('#breakdown').innerHTML=rows.map(r=>'<tr><td>'+r[0]+'</td><td class="r">'+rp(r[1])+'</td></tr>').join('')+'<tr class="sum"><td>Selisih per periode</td><td class="r">'+rp(c.net)+'</td></tr>';
+  const sc=[['Hanya hemat gas',c.A],['+ biochar dijual',c.B],['+ bio-oil untuk genset',c.C]];
+  const mx=Math.max(1,...sc.map(s=>Math.max(0,s[1]))),mn=Math.max(0,...sc.map(s=>Math.max(0,-s[1])));
+  const tot=mx+mn,zero=mn/tot*100;
+  $('#scen').innerHTML=sc.map(s=>{
+    const w=Math.abs(s[1])/tot*100;
+    const st=s[1]>=0?'left:'+zero+'%;width:'+w+'%':'left:'+(zero-w)+'%;width:'+w+'%';
+    return '<div class="it"><span>'+s[0]+'</span><div class="track"><div class="bar '+(s[1]>=0?'pos':'neg')+'" style="'+st+'"></div><div class="zero" style="left:'+zero+'%"></div></div><span class="num" style="text-align:right">'+jt(s[1])+'</span></div>';
+  }).join('');
+  const prices=[0,250,500,800,1500,3000];
+  $('#sens').innerHTML='<tr><th>Harga biochar</th><th class="r">Selisih/periode</th><th class="r">Balik modal</th></tr>'+prices.map(x=>{
+    const r=calc(Object.assign({},P,{hChar:x}));
+    return '<tr><td class="num">'+rp(x)+'/kg</td><td class="r">'+jt(r.net)+'</td><td class="r">'+(Number.isFinite(r.payback)?fmt(r.payback,1)+' th':'tidak')+'</td></tr>';
+  }).join('');
+}
+
+/* ---------- Layar 1: simulasi ---------- */
+const SP=400,HEAT0=92.6;
+const S={temp:400,press:9,o2:0.5,cond:34,heater:HEAT0,blower:50,hist:[],running:true,estop:false,trip:false,cloud:true,pending:null,dist:0,leak:0,cool:0,t:0};
+const logEl=$('#log');
+const LOGS=[];
+const rnd=a=>(Math.random()*2-1)*a;
+const stamp=()=>{const d=new Date();return d.toTimeString().slice(0,8);};
+function log(tag,text,silent){
+  if(silent)return;
+  LOGS.unshift({time:stamp(),tag:tag,text:text});LOGS.length=Math.min(LOGS.length,40);
+  const cls={OTONOM:'good',USUL:'warn',DISETUJUI:'good',DITOLAK:'mute',PROTEKSI:'crit',MANUSIA:'crit',SISTEM:'mute'}[tag]||'mute';
+  logEl.innerHTML=LOGS.map(l=>'<li><time>'+l.time+'</time><span class="pill '+({OTONOM:'good',USUL:'warn',DISETUJUI:'good',DITOLAK:'mute',PROTEKSI:'crit',MANUSIA:'crit',SISTEM:'mute'}[l.tag])+'">'+l.tag+'</span><span>'+l.text+'</span></li>').join('');
+}
+function propose(text,fn){
+  S.pending={text:text,fn:fn};log('USUL',text+' (menunggu persetujuan)');renderPending();
+}
+function agentStep(){
+  if(!S.cloud||S.estop||S.trip)return;
+  if(S.cond>38&&S.blower<60){const o=S.blower;S.blower=Math.min(60,S.blower+4);log('OTONOM','Blower '+o+'% → '+S.blower+'% (kondenser '+S.cond.toFixed(1)+' °C di atas 38 °C)');}
+  else if(S.cond<30&&S.blower>40){const o=S.blower;S.blower=Math.max(40,S.blower-4);log('OTONOM','Blower '+o+'% → '+S.blower+'% (kondenser '+S.cond.toFixed(1)+' °C di bawah 30 °C)');}
+  if(S.pending)return;
+  if(S.cool>0){S.cool--;return;}
+  if(S.o2>2){propose('Hentikan pemanas dan bilas dengan N₂: O₂ '+S.o2.toFixed(1).replace('.',',')+'% melewati batas 2%.',()=>{S.heater=0;});}
+  else if(S.temp>440){propose('Turunkan pemanas 15 poin: suhu reaktor '+Math.round(S.temp)+' °C di atas pita 360–440 °C.',()=>{S.heater=Math.max(0,S.heater-15);});}
+  else if(S.temp<360&&S.heater>0){propose('Naikkan pemanas 15 poin: suhu reaktor '+Math.round(S.temp)+' °C di bawah pita 360–440 °C.',()=>{S.heater=Math.min(100,S.heater+15);});}
+  else if(S.cond>38&&S.blower>=60){propose('Naikkan blower ke 75%: kondenser masih '+S.cond.toFixed(1)+' °C dan blower sudah di batas otonom 60%.',()=>{S.blower=75;});}
+}
+function stepSim(silent){
+  S.t++;
+  const target=25+S.heater*4.05+S.dist;
+  S.temp+=(target-S.temp)*0.09+rnd(1.2);
+  S.dist*=0.985;S.leak*=0.96;
+  S.press=4+(S.temp-300)*0.05+rnd(0.3);
+  S.o2=Math.max(0.1,0.5+S.leak+rnd(0.06));
+  S.cond=34+(S.temp-400)*0.06-(S.blower-50)*0.15+rnd(0.4);
+  S.hist.push(S.temp);if(S.hist.length>60)S.hist.shift();
+  if(silent)return;
+  if(!S.trip&&!S.estop&&S.temp>=480){S.trip=true;S.heater=0;S.pending=null;log('PROTEKSI','Suhu '+Math.round(S.temp)+' °C mencapai 480 °C. Proteksi memutus pemanas, tanpa melewati agen.');}
+  agentStep();
+}
+function sensorStatus(k){
+  if(k==='temp')return S.temp>=480?'crit':(S.temp>440||S.temp<360)?'warn':'good';
+  if(k==='press')return S.press>18?'crit':(S.press>15||S.press<2)?'warn':'good';
+  if(k==='o2')return S.o2>2?'crit':S.o2>1.5?'warn':'good';
+  if(k==='cond')return (S.cond>40||S.cond<28)?'crit':(S.cond>38||S.cond<30)?'warn':'good';
+  return 'good';
+}
+const WORD={good:'normal',warn:'perhatian',crit:'bahaya'};
+function renderSim(){
+  $('#clock').textContent='T+'+String(Math.floor(S.t/60)).padStart(2,'0')+':'+String(S.t%60).padStart(2,'0');
+  const sn=[
+   {k:'temp',l:'Suhu reaktor',v:S.temp.toFixed(0),u:'°C',b:'pita 360–440'},
+   {k:'press',l:'Tekanan gas',v:S.press.toFixed(1).replace('.',','),u:'kPa',b:'pita 2–15'},
+   {k:'o2',l:'Oksigen di reaktor',v:S.o2.toFixed(1).replace('.',','),u:'%',b:'maks 2'},
+   {k:'cond',l:'Suhu kondenser',v:S.cond.toFixed(1).replace('.',','),u:'°C',b:'pita 30–38'},
+   {k:'bl',l:'Blower',v:S.blower.toFixed(0),u:'%',b:'otonom 40–60'},
+   {k:'ht',l:'Pemanas',v:S.heater.toFixed(0),u:'%',b:'ubah lewat persetujuan'}];
+  $('#sensors').innerHTML=sn.map(x=>{const st=(x.k==='bl'||x.k==='ht')?'good':sensorStatus(x.k);
+    return '<div class="sensor '+(st==='good'?'':st)+'"><div class="l">'+x.l+'</div><div><span class="v">'+x.v+'</span><span class="u">'+x.u+'</span></div><div class="b"><span>'+x.b+'</span>'+((x.k==='bl'||x.k==='ht')?'':'<span class="pill '+st+'">'+WORD[st]+'</span>')+'</div></div>';}).join('');
+  /* chart */
+  const W=600,H=210,L=34,R=8,T=8,Bt=20,lo=300,hi=520;
+  const y=v=>T+(hi-v)/(hi-lo)*(H-T-Bt),x=i=>L+(i/59)*(W-L-R);
+  const n=S.hist.length,off=60-n;
+  const pts=S.hist.map((v,i)=>x(i+off).toFixed(1)+','+y(Math.max(lo,Math.min(hi,v))).toFixed(1)).join(' ');
+  const grid=[300,360,400,440,480,520].map(v=>'<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)" stroke-width="1"/><text x="'+(L-4)+'" y="'+(y(v)+3)+'" text-anchor="end">'+v+'</text>').join('');
+  const last=S.hist[n-1];
+  $('#tChart').innerHTML=
+   '<rect x="'+L+'" y="'+y(440)+'" width="'+(W-L-R)+'" height="'+(y(360)-y(440))+'" fill="var(--band)"/>'+grid+
+   '<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(480)+'" y2="'+y(480)+'" stroke="var(--crit)" stroke-width="1.5" stroke-dasharray="5 3"/>'+
+   '<text x="'+(W-R)+'" y="'+(y(480)-4)+'" text-anchor="end" style="fill:var(--crit)">proteksi 480 °C</text>'+
+   '<text x="'+(L+4)+'" y="'+(y(440)+11)+'" style="fill:var(--accent)">pita kerja</text>'+
+   '<polyline points="'+pts+'" fill="none" stroke="var(--ember)" stroke-width="2" stroke-linejoin="round"/>'+
+   '<circle cx="'+x(59)+'" cy="'+y(Math.max(lo,Math.min(hi,last)))+'" r="4" fill="var(--ember)"/>'+
+   '<text x="'+L+'" y="'+(H-4)+'">60 detik lalu</text><text x="'+(W-R)+'" y="'+(H-4)+'" text-anchor="end">sekarang</text>';
+  /* status */
+  let txt='Normal',cls='';
+  const worst=['temp','press','o2','cond'].map(sensorStatus);
+  if(S.estop){txt='Berhenti darurat (oleh manusia)';}
+  else if(S.trip){txt='Proteksi aktif, pemanas terputus';}
+  else if(worst.includes('crit')){txt='Bahaya';}
+  else if(S.pending||worst.includes('warn')){txt='Perlu perhatian';}
+  if(!S.cloud&&!S.estop&&!S.trip)txt+=' · mode PLC lokal';
+  $('#stText').textContent=txt;
+  $('#bReset').hidden=!(S.estop||S.trip);
+  $('#bRun').textContent=S.running?'Jeda simulasi':'Lanjutkan simulasi';
+  $('#bCloud').textContent=S.cloud?'Putus koneksi cloud':'Sambungkan cloud';
+  $('#agentState').innerHTML=!S.cloud?'<span class="pill warn">Terputus</span> PLC lokal menahan nilai terakhir. Agen tidak mengirim perintah. Proteksi suhu dan tombol berhenti darurat tetap bekerja.':
+    (S.estop||S.trip)?'<span class="pill mute">Dijeda</span> Agen tidak mengirim perintah sampai manusia mereset.':
+    '<span class="pill good">Aktif</span> Memantau sensor tiap detik, menyesuaikan blower dalam batas otonom, dan mengusulkan sisanya.';
+}
+function renderPending(){
+  const el=$('#pending');
+  if(!S.pending){el.innerHTML='';return;}
+  el.innerHTML='<div class="prop"><p><span class="pill warn">Menunggu persetujuan</span></p><p>'+S.pending.text+'</p><div class="row"><button class="btn pri" id="bOk">Setujui</button><button class="btn" id="bNo">Tolak</button></div></div>';
+  $('#bOk').onclick=()=>{const p=S.pending;S.pending=null;p.fn();log('DISETUJUI','Operator menyetujui: '+p.text);renderPending();renderSim();};
+  $('#bNo').onclick=()=>{const p=S.pending;S.pending=null;S.cool=20;log('DITOLAK','Operator menolak: '+p.text);renderPending();renderSim();};
+}
+$('#bRun').onclick=()=>{S.running=!S.running;log('SISTEM',S.running?'Simulasi dilanjutkan.':'Simulasi dijeda.');renderSim();};
+$('#bCloud').onclick=()=>{S.cloud=!S.cloud;if(!S.cloud)S.pending=null;log('SISTEM',S.cloud?'Cloud tersambung. Agen aktif kembali.':'Cloud terputus. PLC lokal menahan nilai terakhir.');renderPending();renderSim();};
+$('#bStop').onclick=()=>{if(S.estop)return;S.estop=true;S.heater=0;S.pending=null;log('MANUSIA','Tombol berhenti darurat ditekan. Pemanas mati, agen dijeda.');renderPending();renderSim();};
+$('#bReset').onclick=()=>{S.estop=false;S.trip=false;S.heater=80;S.cool=10;log('MANUSIA','Operator mereset. Pemanas dinyalakan kembali di 80%.');renderSim();};
+$('#bHeat').onclick=()=>{S.dist=90;log('SISTEM','Simulasi gangguan: pemanas menyuplai daya berlebih.');};
+$('#bLeak').onclick=()=>{S.leak=3;log('SISTEM','Simulasi gangguan: udara masuk ke reaktor.');};
+
+for(let i=0;i<45;i++)stepSim(true);
+log('SISTEM','Simulasi dimulai. Agen memantau, blower diatur otonom dalam 40–60%.');
+setInterval(()=>{if(S.running){stepSim(false);renderSim();}},1000);
+renderSim();
+
+syncInputs();update();route();
+})();
+</script>
+
+</body></html>
